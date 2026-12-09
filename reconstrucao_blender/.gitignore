@@ -1,0 +1,5 @@
+saida/render/
+saida/quadros/
+previas/quadros/
+__pycache__/
+*.blend1
