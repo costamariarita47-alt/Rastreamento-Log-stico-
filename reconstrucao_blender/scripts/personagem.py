@@ -236,14 +236,14 @@ class Personagem:
         g = lambda key, d=0.0: P.get(key, d)
         k.rot(self.torso, f, -g('lean'))
         k.rot(self.neck, f, -g('head'))
-        for side in ('f', 't'):
+        for side, ch in (('f', 'f'), ('t', 'b')):      # canais: _f = membro da frente, _b = membro de trás
             sh, el, _ = self.arms[side]
-            k.rot(sh, f, g('ua_' + side, -4))
-            k.rot(el, f, g('fa_' + side, 8))
+            k.rot(sh, f, g('ua_' + ch, -4))
+            k.rot(el, f, g('fa_' + ch, 8))
             hip, knee, ankle = self.legs[side]
-            k.rot(hip, f, g('th_' + side))
-            k.rot(knee, f, g('sh_' + side))
-            k.rot(ankle, f, g('ft_' + side))
+            k.rot(hip, f, g('th_' + ch))
+            k.rot(knee, f, g('sh_' + ch))
+            k.rot(ankle, f, g('ft_' + ch))
         sgn = -1 if self.flip else 1
         k.loc(self.root, f, x=self.base_x + sgn * g('x') * 1.0 if 'ax' not in P else P['ax'],
               z=self.base_z + g('z') * self.scale)

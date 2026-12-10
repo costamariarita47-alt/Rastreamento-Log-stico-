@@ -62,12 +62,12 @@ As duas divergências foram registradas. A reconstrução segue o briefing: 1080
 ### Cena 3: Refeição à mesa (q. 326–426, 10,87–14,20 s)
 - **Entrada e saída:** fade de entrada (q. 326–330) e fade de saída (q. 422–426).
 - **Cenário:** parede de reboco descascado com tijolos aparentes, janela com neve, prateleira, mesa de madeira com vela, pratos e caneca, dois banquinhos e piso de tábuas.
-- **Ação:** o avô jovem (de boina, à esquerda) e a esposa (de lenço, à direita) sentam frente a frente. Ele estende o braço sobre a mesa e ela responde estendendo o dela. As mãos se encontram perto da vela.
+- **Ação:** o avô jovem (de boina, à esquerda) e a esposa (de lenço, à direita) sentam frente a frente. Ele estende o braço sobre a mesa e ela responde estendendo o dela. As mãos se encontram perto da vela. *(Na reconstrução, por pedido posterior, ele parte o pão ao meio e entrega a metade para ela.)*
 
 ### Cena 4: Mina (q. 432–528, 14,40–17,60 s)
 - **Entrada e saída:** fade de entrada e fade de saída para preto (q. 529–537).
 - **Cenário:** galeria com escoramento de madeira (moldura trapezoidal), trilhos, lampião pendurado, gaiola com canário, parede rochosa, pedras de carvão no chão e poeira.
-- **Ação:** o mineiro, com lanterna no capacete, caminha para a direita, ergue a picareta acima da cabeça, golpeia a parede (lascas voam), se agacha e golpeia baixo, levanta e segue caminhando.
+- **Ação:** o mineiro, com lanterna no capacete, caminha para a direita, ergue a picareta acima da cabeça, golpeia a parede (lascas voam; na reconstrução, uma frente de rocha com veio de minério que se solta), se agacha e golpeia baixo, levanta e segue caminhando.
 
 ### Cena 5: Manifestação (q. 538–745, 17,93–24,83 s)
 - **Entrada:** desfoque de movimento.

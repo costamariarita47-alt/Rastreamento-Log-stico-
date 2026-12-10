@@ -134,16 +134,29 @@ def guerra(sid, n):
     art = novo(ctx, 'artur_soldado', SOLDADO_ARTUR, x=0.0, ground=GROUND, scale=0.95, depth=0)
     rifle_a = _rifle(ctx)
     art.hold('f', rifle_a, 0, 0, rot=-35)
-    # capacete que voa (de um soldado atingido ao fundo, local ~86)
-    hv = o.ellipse('capacete_voando', 0, 0, 0.35, 0.18, '#4d5034', -2, outline=OUT, n=20)
+    # granada de cabo lançada do lado inimigo: arco girando e cai no ponto da explosão
+    gr = o.empty('granada', 0, 0, -2)
+    gr.scale = (1.6, 1, 1.6)
+    o.rect('granada_cabo', -0.045, -0.55, 0.045, 0.0, '#b8844e', 0, 0.02, gr, outline=OUT, ow=0.02)
+    o.rect('granada_cabeca', -0.13, 0.0, 0.13, 0.3, '#6a7052', -0.001, 0.04, gr, outline=OUT, ow=0.025)
+    o.rect('granada_aro', -0.135, 0.0, 0.135, 0.05, '#25281e', -0.002, 0, gr)
+    o.line('granada_cordao', [(0, -0.55), (0.06, -0.66), (0.02, -0.74)], 0.02, '#d8c8a0', 0.001, gr)
+    xe_ = V * T_EXP + 1.4
+    T0, T_LAND = T_EXP - 24, T_EXP - 5
     for f in range(1, n + 1):
-        t = f - 84
-        if 0 <= t <= 30:
-            k.loc(hv, f, x=cam_x(f) + 1.8 + 0.06 * t, z=1.6 + 0.16 * t - 0.012 * t * t)
-            k.rot(hv, f, -t * 14)
-            k.vis(hv, f, True)
-        else:
-            k.vis(hv, f, False)
+        if f < T0 or f >= T_EXP:
+            k.vis(gr, f, False)
+            continue
+        k.vis(gr, f, True)
+        if f <= T_LAND:
+            u = (f - T0) / (T_LAND - T0)
+            x0 = cam_x(T0) + 5.0
+            k.loc(gr, f, x=lerp(x0, xe_, u), z=lerp(3.4, -1.95, u) + 3.6 * u * (1 - u))
+            k.rot(gr, f, 540 * u)                  # gira de ponta a ponta
+        else:                                     # quica de leve e rola até parar
+            t = f - T_LAND
+            k.loc(gr, f, x=xe_ - 0.05 * t, z=-1.95 + 0.12 * math.sin(min(t, 3) / 3 * math.pi))
+            k.rot(gr, f, 540 + 70 + 6 * t)
 
     # clarões de disparo (globais 164 e 196 -> locais 28 e 60) e explosão
     muzzle = []
@@ -235,7 +248,16 @@ def guerra(sid, n):
     for f in range(1, n + 1):
         k.vis(wound, f, f > T_EXP + 14)
     # capacete do Artur cai ao lado
-    hh = o.ellipse('capacete_artur', 0, 0, 0.42, 0.2, '#55583a', -1.2, outline=OUT, n=20)
+    # (desenho de capacete de verdade: cúpula, aba e jugular; o da cabeça some quando ele é lançado)
+    hh = o.empty('capacete_artur', 0, 0, -1.2)
+    o.poly('capacete_cupula', ellipse_points(0, 0.02, 0.4, 0.3, 24, 0, 180), '#55583a', (0, 0), 0, hh, outline=OUT, ow=0.03)
+    o.rect('capacete_aba', -0.56, -0.04, 0.56, 0.06, '#3e4128', -0.001, 0.04, hh, outline=OUT, ow=0.025)
+    o.line('capacete_jugular', [(0.3, 0.0), (0.12, -0.28), (-0.2, -0.22)], 0.025, '#3a3324', 0.001, hh)
+    import bpy
+    for ob in list(art.head.children_recursive):
+        if any(t in ob.name for t in ('_capacete', '_jugular')):
+            for f in range(1, n + 1):
+                k.vis(ob, f, f < T_EXP + 3)
     for f in range(1, n + 1):
         t = f - T_EXP
         if t < 3:

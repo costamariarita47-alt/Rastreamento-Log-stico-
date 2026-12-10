@@ -393,7 +393,24 @@ class Keys:
     def alpha(self, mat, frame, a):
         self.set(mat.node_tree, 'nodes["Mix Shader"].inputs[0].default_value', -1, frame, a)
 
+    def _propagate_vis(self):
+        """Esconder um objeto esconde também os filhos (contornos, peças de um prop).
+        Um filho com chaves próprias fica oculto se ele OU o pai estiver oculto."""
+        vis = {idb: fv for (idb, path, idx), fv in self.data.items() if path == 'hide_render'}
+        out = {}
+        for par, fv in vis.items():
+            for ch in getattr(par, 'children_recursive', []):
+                cur = out.get(ch) or dict(vis.get(ch, {}))
+                frames = sorted(set(cur) | set(fv))
+                def at(d, f):
+                    ks = [k for k in d if k <= f]
+                    return d[max(ks)] if ks else (d[min(d)] if d else 0.0)
+                out[ch] = {f: max(at(cur, f) if cur else 0.0, at(fv, f)) for f in frames}
+        for ch, fv in out.items():
+            self.data[(ch, 'hide_render', -1)] = fv
+
     def flush(self):
+        self._propagate_vis()
         for (idb, path, index), fv in self.data.items():
             if idb.animation_data is None:
                 idb.animation_data_create()

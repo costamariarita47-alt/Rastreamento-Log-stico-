@@ -6,12 +6,12 @@ Os quadros estão numerados a partir de 0, como no arquivo. No Blender, o quadro
 |---|---|---|---|---|---|---|
 | S01 | 0–136 | 00:00,00 | 00:04,53 | Sala: neta desabafa com o avô | — | Balão q. 18–111. Push-in q. 100–136 |
 | T | 135–150 | 00:04,50 | 00:05,00 | Clarão branco (pico no q. 137), decai sobre a guerra | clarão | |
-| S02a | 137–242 | 00:04,57 | 00:08,07 | Guerra: pelotão corre para a direita, câmera acompanha | clarão | Disparos q. 164, 196. Capacete voa q. ≈222 |
+| S02a | 137–242 | 00:04,57 | 00:08,07 | Guerra: pelotão corre para a direita, câmera acompanha | clarão | Disparos q. 164, 196. Granada lançada q. 219, cai q. 238 (na referência, um capacete voa q. ≈222) |
 | S02b | 243–318 | 00:08,10 | 00:10,60 | Explosão, soldado cai na cratera, fica ferido em primeiro plano, outros correm ao fundo | clarão de explosão q. 243 | Câmera abre q. 270–285. Clarões q. 296, 313 |
 | T | 318–325 | 00:10,60 | 00:10,87 | Fade para preto | | |
-| S03 | 326–426 | 00:10,87 | 00:14,20 | Mesa: casal jovem, mãos se encontram | fade in 326–330 | Fade out 422–426 |
+| S03 | 326–426 | 00:10,87 | 00:14,20 | Mesa: casal jovem; ele pega o pão (q. 359), parte (q. 369) e entrega a metade (q. 399) | fade in 326–330 | Fade out 422–426 |
 | T | 426–431 | | | Preto | | |
-| S04 | 432–537 | 00:14,40 | 00:17,90 | Mina: mineiro caminha e golpeia com picareta | fade in 432–438 | Fade out 529–537 |
+| S04 | 432–537 | 00:14,40 | 00:17,90 | Mina: mineiro caminha e golpeia a frente de minério (q. 462, 471, 481, 490) | fade in 432–438 | Fade out 529–537 |
 | S05 | 538–745 | 00:17,93 | 00:24,83 | Manifestação, entrada da polícia (q. ≈650), manifestante cai (q. ≈690) | desfoque | Cartazes e letreiro |
 | M-A | 746–759 | 00:24,87 | 00:25,30 | Homem com saco no ombro (chuva) | clarão | |
 | M-B | 760–772 | 00:25,33 | 00:25,73 | Fornalha: pá de carvão | clarão | |

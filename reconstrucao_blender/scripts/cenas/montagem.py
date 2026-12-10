@@ -209,8 +209,8 @@ def m_despejo(sid, n):
     sign(ctx, ['DESPEJADOS'], 1.5, 0.48, -2.6, -0.65, 59.5, board='#e8e0cc', ink='#7a1a14', col='Textos')
     o.rect('janela_escura', 1.6, -0.2, 2.8, 1.4, '#0e0c0c', 60, outline=OUT, ow=0.06)
     _ground(p, '#24201e', -2.6)
-    o.rect('bau', -1.0, -2.6, 0.9, -1.6, '#5a3a22', 20, 0.06, outline=OUT, ow=0.04)
-    o.rect('bau_tampa', -1.05, -1.75, 0.95, -1.55, '#4a2e1a', 19.9, 0.04, outline=OUT, ow=0.03)
+    o.rect('bau', -1.0, -2.6, 0.9, -1.95, '#5a3a22', 20, 0.06, outline=OUT, ow=0.04)
+    o.rect('bau_tampa', -1.05, -2.0, 0.95, -1.8, '#4a2e1a', 19.9, 0.04, outline=OUT, ow=0.03)
     o.rect('caixa', -3.9, -2.6, -2.9, -1.9, '#6a4a2a', 21, 0.03, outline=OUT, ow=0.03)
     o.rect('lixeira', 3.0, -2.6, 3.6, -1.6, '#4a4a48', 21, 0.05, outline=OUT, ow=0.03)
     o.ellipse('balde', 2.4, -2.3, 0.3, 0.3, '#5a5a58', 21.1, outline=OUT, ow=0.03)
@@ -219,7 +219,7 @@ def m_despejo(sid, n):
     kid = novo(ctx, 'filho', civil(400, woman=False), x=2.0, ground=-2.6, scale=0.55, depth=11, flip=True, hat=None)
     for f in range(1, n + 1):
         P = mv.sit(lean=30, head=30)
-        P.update(z=mv.seat_z(1.0), ua_f=60, fa_f=110, ua_b=55, fa_b=115)
+        P.update(z=mv.seat_z(0.92), th_f=84, th_b=78, sh_f=-86, sh_b=-80, ua_f=60, fa_f=110, ua_b=55, fa_b=115)
         man.pose(f, P)
         Q = dict(th_f=40, th_b=-10, sh_f=-70, sh_b=-40, lean=35, head=20 + 2 * math.sin(f / 5), ua_f=95, fa_f=70, ua_b=80, fa_b=80, z=-0.35)
         wife.pose(f, Q)
@@ -428,7 +428,7 @@ def m_sozinho(sid, n):
     art = novo(ctx, 'artur', ARTUR, x=-2.5, ground=-3.1, scale=1.05, depth=12)
     for f in range(1, n + 1):
         P = mv.sit(lean=26, head=22 + 2 * math.sin(f / 6))
-        P.update(z=mv.seat_z(1.05), ua_f=72, fa_f=40, ua_b=50, fa_b=130, th_f=86, th_b=82, sh_f=-84, sh_b=-82)
+        P.update(z=mv.seat_z(0.85), ua_f=72, fa_f=40, ua_b=50, fa_b=130, th_f=86, th_b=80, sh_f=-86, sh_b=-80)
         art.pose(f, P)
     art.expr([(1, 'reflexivo')]); art.bake_expr(1, n, blinks=False)
     cam.path(1, n, lambda f: (0.3 + 0.01 * f, -0.7, 13.0))

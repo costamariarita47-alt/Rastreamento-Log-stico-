@@ -81,25 +81,25 @@ def build_room(ctx):
     # poltrona do avô (verde-oliva)
     ac = '#5a5a32'
     o.poly('poltrona_encosto', round_poly([(-4.4, -2.2), (-2.2, -2.2), (-2.25, 0.2), (-4.35, 0.3)], 0.4), darker(ac, 0.1), (0, 0), 20, outline=OUT, ow=0.05)
-    o.rect('poltrona_assento', -4.5, -2.55, -1.55, -1.75, ac, 12, 0.18, outline=OUT, ow=0.05)
-    o.rect('poltrona_base', -4.4, -3.55, -1.7, -2.5, darker(ac, 0.25), 12.1, 0.12, outline=OUT, ow=0.05)
-    o.rect('poltrona_braco', -4.7, -2.4, -3.6, -1.0, ac, 5, 0.3, outline=OUT, ow=0.05)
-    o.rect('poltrona_braco_frente', -4.75, -1.25, -3.55, -0.85, darker(ac, -0.1), 4.9, 0.2, outline=OUT, ow=0.04)
+    o.rect('poltrona_assento', -4.5, -3.05, -1.55, -2.4, ac, 12, 0.18, outline=OUT, ow=0.05)
+    o.rect('poltrona_base', -4.4, -3.55, -1.7, -2.95, darker(ac, 0.25), 12.1, 0.12, outline=OUT, ow=0.05)
+    o.rect('poltrona_braco', -4.7, -2.9, -3.6, -1.55, ac, 5, 0.3, outline=OUT, ow=0.05)
+    o.rect('poltrona_braco_frente', -4.75, -1.8, -3.55, -1.4, darker(ac, -0.1), 4.9, 0.2, outline=OUT, ow=0.04)
     for x in (-4.3, -1.9):
         o.rect('poltrona_pe', x - 0.08, -3.75, x + 0.08, -3.5, '#2a1a10', 12.2)
     # cadeira da neta (madeira)
     cc = '#6a3a1e'
     cx = 2.2
-    o.rect('cadeira_encosto_a', cx + 0.45, -2.1, cx + 0.6, 0.9, cc, 22, 0.04, outline=OUT, ow=0.03)
+    o.rect('cadeira_encosto_a', cx + 0.45, -2.6, cx + 0.6, 0.9, cc, 22, 0.04, outline=OUT, ow=0.03)
     for j in range(4):
         o.rect('cadeira_ripa', cx + 0.0, -0.2 + j * 0.27, cx + 0.55, -0.1 + j * 0.27, cc, 22.1, 0.02, outline=OUT, ow=0.02)
-    o.rect('cadeira_assento', cx - 1.35, -2.25, cx + 0.62, -2.05, cc, 21, 0.04, outline=OUT, ow=0.03)
+    o.rect('cadeira_assento', cx - 1.35, -2.76, cx + 0.62, -2.56, cc, 21, 0.04, outline=OUT, ow=0.03)
     for x in (cx - 1.25, cx + 0.5):
-        o.rect('cadeira_perna', x - 0.06, -3.75, x + 0.06, -2.1, darker(cc, 0.2), 21.2, outline=OUT, ow=0.02)
-    o.rect('cadeira_trava', cx - 1.25, -3.2, cx + 0.5, -3.1, darker(cc, 0.2), 21.3)
+        o.rect('cadeira_perna', x - 0.06, -3.75, x + 0.06, -2.66, darker(cc, 0.2), 21.2, outline=OUT, ow=0.02)
+    o.rect('cadeira_trava', cx - 1.25, -3.35, cx + 0.5, -3.25, darker(cc, 0.2), 21.3)
     # chinelos e livro no chão
     o.rect('livro', 4.0, -3.95, 4.55, -3.82, '#2e4a6a', 30, 0.02, outline=OUT, ow=0.02)
-    return dict(seat_avo=-1.75, seat_lia=-2.05)
+    return dict(seat_avo=-2.4, seat_lia=-2.56)
 
 
 def _cast(ctx):
@@ -123,8 +123,8 @@ def sala_inicio(sid, n):
     cam = Cam(ctx)
     room = build_room(ctx)
     avo, lia = _cast(ctx)
-    sz_avo = mv.seat_z(0.98)
-    sz_lia = mv.seat_z(1.06)
+    sz_avo = mv.seat_z(1.0)    # quadril sobre a almofada (topo z=-2.4)
+    sz_lia = mv.seat_z(1.0)    # quadril sobre o assento (topo z=-2.56)
     for f in range(1, n + 1):
         # neta: curvada, cotovelos nos joelhos, gesticula com ênfase ao falar
         talk = smooth((f - 18) / 10) * (1 - smooth((f - 105) / 12))
@@ -158,8 +158,8 @@ def sala_final(sid, n):
     cam = Cam(ctx)
     build_room(ctx)
     avo, lia = _cast(ctx)
-    sz_avo = mv.seat_z(0.98)
-    sz_lia = mv.seat_z(1.06)
+    sz_avo = mv.seat_z(1.0)    # quadril sobre a almofada (topo z=-2.4)
+    sz_lia = mv.seat_z(1.0)    # quadril sobre o assento (topo z=-2.56)
     # chaves da interação (quadros locais; 1 = global 905)
     for f in range(1, n + 1):
         reach = smooth((f - 20) / 45)              # avô se inclina e estende os braços

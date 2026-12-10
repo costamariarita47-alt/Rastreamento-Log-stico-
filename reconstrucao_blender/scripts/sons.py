@@ -346,7 +346,9 @@ def compose():
         while g < 243 or (runner > 0 and g < 318):
             place(step('lama'), fr(g), 0.35 if runner == 0 else 0.2, rng.uniform(-0.6, 0.6))
             g += 10 + rng.uniform(-1, 1)
-    place(metal([900, 1460, 2350, 3300], 0.8, 0.18), fr(221), 0.45, 0.4)    # capacete atingido
+    place(whoosh(0.6, up=False), fr(219), 0.3, 0.6)                          # granada girando no ar
+    place(thud(0.3, 60, 600, 0.04), fr(238), 0.55, 0.2)                       # granada cai na lama
+    place(metal([1800, 2900], 0.25, 0.03, 0.4), fr(238), 0.15, 0.2)
     place(explosion(1.4, 4.0), fr(243), 1.0, 0.1)                           # explosão principal
     place(debris(1.5, 60), fr(245), 0.55, 0.0)
     place(tinnitus(), fr(246), 0.6)
@@ -360,7 +362,11 @@ def compose():
     place(metal([2400, 3900, 5300], 0.5, 0.08, 0.3), fr(334), 0.18, -0.2)      # colher na tigela
     place(metal([2400, 3900, 5300], 0.5, 0.08, 0.3), fr(343), 0.2, -0.2)
     place(creak(0.5, 150), fr(350), 0.3, -0.3)                                  # banco range ao se inclinar
-    place(creak(0.4, 200), fr(376), 0.2, 0.3)
+    place(band(noise(0.25), 300, 3000) * env_ar(int(0.25 * SR), 0.01, 0.15), fr(359), 0.2, -0.2)   # pega o pão
+    for i in range(6):                                                          # pão partindo (casca estala)
+        place(band(noise(0.03), 1500, 7000) * env_exp(int(0.03 * SR), 0.0005, 0.008), fr(369) + i * 0.025, 0.35, -0.1)
+    place(band(noise(0.35), 500, 4000) * env_ar(int(0.35 * SR), 0.02, 0.25), fr(369), 0.25, -0.1)
+    place(creak(0.4, 200), fr(392), 0.2, 0.3)                                   # ela se inclina para pegar
     # --- S04 mina (432–537)
     bed(rumble, 432, 534, 0.45)
     bed(lambda d: wind(d, 60, 300, 0.1), 432, 534, 0.3)
@@ -368,7 +374,7 @@ def compose():
         place(drip(), fr(434 + rng.uniform(0, 95)), 0.35, rng.uniform(-0.8, 0.8))
     for g in (436, 449, 503, 516, 529):
         place(step('cascalho'), fr(g), 0.45, -0.1)
-    for g in (466, 487):                                                         # golpes da picareta
+    for g in (462, 471, 481, 490):                                               # golpes da picareta
         place(metal([1100, 1730, 2650, 3900], 0.9, 0.12), fr(g), 0.8, 0.25)
         place(debris(0.7, 25), fr(g + 1), 0.5, 0.3)
     for g in (441, 513):

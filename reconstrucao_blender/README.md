@@ -23,6 +23,14 @@ Esta é uma reconstrução 2D, quadro a quadro, do vídeo de referência `d76ad5
    - Há um plano que não está no briefing: um **operário caminhando numa viga de aço** de prédio em construção (27,53–27,97 s). Ele foi incluído.
 3. **Cena 3.** A refeição à mesa mostra um casal jovem (o avô no passado e a esposa), e não dois personagens quaisquer.
 
+### Ajustes pedidos depois da primeira versão
+
+- **Pose sentada:** os canais do braço e da perna de trás não chegavam ao rig, então essa perna ficava esticada e o personagem parecia de pé na frente da cadeira. Isso foi corrigido em `personagem.py`, e os assentos (poltrona, cadeira, banquinhos e baú) foram ajustados à altura do quadril.
+- **Objetos ocultos:** esconder um objeto agora esconde também o contorno e as peças filhas (`Keys._propagate_vis` em `core.py`).
+- **Mina:** o mineiro golpeia uma frente de rocha com veio de minério, com dois golpes no alto e dois embaixo. A cada golpe surge uma rachadura e pedaços de minério caem e ficam no chão.
+- **Guerra:** o objeto oval que caía foi trocado por uma granada de cabo que vem girando em arco, quica na lama e explode. O capacete do Artur agora tem cúpula, aba e jugular e sai da cabeça dele na explosão.
+- **Mesa:** o Artur pega o pão, parte ao meio e entrega a metade para a Helena. Ela recebe e os dois terminam aliviados. Esse final foi pedido e não está no vídeo de referência, onde as mãos apenas se encontram.
+
 ## Como o projeto é organizado
 
 ```
@@ -46,7 +54,7 @@ Cada plano é uma cena do Blender com as coleções `1_Personagens`, `2_Cenarios
 
 - **Renderização:** Cycles na CPU, com materiais de emissão chapada (estética 2D) e câmera ortográfica.
 - **Personagens:** malhas 2D hierárquicas com pivôs nas juntas, contorno escuro e rosto com olhos, sobrancelhas e quatro bocas. As expressões são interpoladas (tristeza, preocupação, cansaço, surpresa, reflexão, alegria, alívio, dor) e há piscadas automáticas.
-- **Animação:** procedural e gravada quadro a quadro em F-curves (caminhada com joelho e pé, corrida, trabalho com ferramentas, quedas, abraço, mãos dadas).
+- **Animação:** procedural e gravada quadro a quadro em F-curves (caminhada com joelho e pé, corrida, trabalho com ferramentas, quedas, mãos dadas, partir e entregar o pão).
 - **Efeitos:** chuva e neve em ciclo, recortadas nas janelas por máscara de posição. Brilhos radiais (lâmpadas, velas, fogo, sinalizador), fumaça, poeira, terra da explosão, lascas, faíscas e panfletos.
 
 ## Efeitos sonoros
@@ -56,9 +64,9 @@ Todos os sons são **sintetizados por código** em `scripts/sons.py` (ruído fil
 | Trecho | Efeitos |
 |---|---|
 | Sala (início e fim) | chuva abafada na janela, tique-taque do relógio, rangido da poltrona; subida de transição antes do clarão |
-| Guerra | chuva forte, vento, artilharia ao longe, tiros (quadros 164/180/196/211), passos na lama, capacete atingido, explosão principal (243) com destroços e zumbido no ouvido, queda na cratera, explosões distantes |
-| Mesa | tom de sala, vento, vela, colher na tigela, banco rangendo |
-| Mina | ronco grave do túnel, gotejamento, passos no cascalho, golpes da picareta (466/487) com lascas, canário |
+| Guerra | chuva forte, vento, artilharia ao longe, tiros (quadros 164/180/196/211), passos na lama, granada girando no ar (219) e caindo na lama (238), explosão principal (243) com destroços e zumbido no ouvido, queda na cratera, explosões distantes |
+| Mesa | tom de sala, vento, vela, colher na tigela, pão sendo pego (359) e partido (369), banco rangendo |
+| Mina | ronco grave do túnel, gotejamento, passos no cascalho, golpes da picareta na frente de minério (462/471/481/490) com pedaços caindo, canário |
 | Protesto | multidão sem palavras, marcha, apitos policiais (637/648), tumulto crescente, golpes de cassetete, panfletos, queda do manifestante (687) |
 | Montagem | "whoosh" em cada clarão e ambiência própria de cada plano: chuva, fornalha, vento, neve, pássaros, trovão, vento na viga, martelada nos trilhos, passos, vapor do trem, sino do cemitério, relógio |
 | Encerramento | sino suave quando o ícone aparece |
