@@ -43,17 +43,17 @@ LINE_W = 14
 
 # movimento por cena: (x0, x1, t_parada ou None, M0, M1, inclinação)
 MOTION = {
-    0: {1: (60, 150, 6.5, 0, 37, 44)},
-    1: {1: (60, 240, None, 0, 85, 41), 30: (290, 360, None, 2140, 2200, 45),
-        100: (400, 460, None, 5380, 5420, 47), 365: (490, 545, None, 12950, 12990, 48)},
-    2: {1: (60, 280, None, 0, 120, 39), 30: (330, 460, None, 3600, 3710, 39),
-        100: (510, 630, None, 12100, 12210, 38), 365: (640, 780, 5.0, 43800, 43950, 37)},
+    0: {1: (40, 200, 4.0, 0, 37, 44)},
+    1: {1: (40, 380, None, 0, 180, 41), 30: (100, 380, None, 2140, 2280, 45),
+        100: (150, 380, None, 5380, 5500, 47), 365: (200, 400, None, 12950, 13050, 48)},
+    2: {1: (40, 500, None, 0, 250, 39), 30: (120, 600, None, 3600, 3850, 39),
+        100: (200, 680, None, 12100, 12350, 38), 365: (300, 790, 6.0, 43800, 44100, 37)},
 }
 THOUGHTS = {  # dia: (personagem, texto, t_in, t_out, lado, cor)
-    1: (0, "“Nunca vou conseguir.”", 7.2, 11.2, "right", (215, 215, 215)),
+    1: (0, "“Nunca vou conseguir.”", 4.8, 9.5, "right", (215, 215, 215)),
     30: (1, "“Tá pesado demais...”", 1.8, 6.4, "right", (215, 215, 215)),
     100: (2, "“Só mais um passo.”", 1.8, 6.4, "left", (215, 215, 215)),
-    365: (2, "NUNCA DESISTIU.", 5.5, 7.4, "left", RED),
+    365: (2, "NUNCA DESISTIU.", 6.2, 7.4, "left", RED),
 }
 
 
@@ -153,17 +153,17 @@ class Track:
         tend = tstop if tstop is not None else T
         self.dt = 1 / 240.0
         ts = np.arange(0, T + 0.5, self.dt)
-        v = 1 + 0.3 * np.cos(2 * np.pi * ts / 1.7 + phase)
+        v = 1 + 0.3 * np.cos(2 * np.pi * ts / 0.9 + phase)
         if ramp_in:
-            v *= np.clip(ts / 0.9, 0, 1) ** 2 * (3 - 2 * np.clip(ts / 0.9, 0, 1))
+            v *= np.clip(ts / 0.4, 0, 1) ** 2 * (3 - 2 * np.clip(ts / 0.4, 0, 1))
         if tstop is not None:
-            r = np.clip((tstop - ts) / 1.1, 0, 1)
+            r = np.clip((tstop - ts) / 0.6, 0, 1)
             v *= r * r * (3 - 2 * r)
         cum = np.concatenate([[0], np.cumsum(v[:-1]) * self.dt])
         scale = (self.s1 - self.s0) / np.interp(tend, ts, cum)
         self.ts, self.cum, self.v = ts, cum * scale + self.s0, v * scale
         self.vmean = (self.s1 - self.s0) / tend
-        self.L = clamp(self.vmean * 1.9, 16, 58)
+        self.L = clamp(self.vmean * 0.75, 16, 50)
 
     def s(self, t):
         return float(np.interp(t, self.ts, self.cum))
@@ -269,7 +269,7 @@ def pose_sit(s, t, droop):
 
 def pose_victory(s, t):
     g = G(s)
-    bounce = 3 * math.sin(2 * math.pi * t / 1.4)
+    bounce = 3 * math.sin(2 * math.pi * t / 0.8)
     hip = (g[0] + 6, ground_y(g[0] + 6) - 108 + bounce)
     ang = math.radians(-4)
     sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
@@ -322,9 +322,9 @@ def char_state(ci, day, t):
     pose = pose_push(s, t, tr.L, w, lean)
     sb = boulder_s(s, lean)
     if ci == 0:
-        pose = blend(pose, pose_sit(s, t, 0.0), ease_io((t - 7.0) / 1.4))
+        pose = blend(pose, pose_sit(s, t, 0.0), ease_io((t - 4.3) / 0.7))
     if ci == 2 and day == 365:
-        pose = blend(pose, pose_victory(s, t), ease_io((t - 5.2) / 0.9))
+        pose = blend(pose, pose_victory(s, t), ease_io((t - 6.0) / 0.5))
     m = spec[3] + (spec[4] - spec[3]) * (s - tr.s0) / (tr.s1 - tr.s0)
     return pose, sb, m
 
@@ -513,7 +513,7 @@ def render_frame(tg, W, H, bg, dust):
     elif m < 0.999:
         img = Image.fromarray((np.asarray(img).astype(np.float32) * m).astype(np.uint8))
     if tg >= Q_START:
-        q = smooth((tg - Q_START) / 0.45)
+        q = smooth((tg - Q_START) / 0.3)
         dr = ImageDraw.Draw(img)
         rise = (1 - q) * 40
         w_ = tuple(int(v * q) for v in WHITE)
