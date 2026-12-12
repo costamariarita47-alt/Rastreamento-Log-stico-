@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SONHADOR vs ESFORÇADO vs IMPLACÁVEL — empurrar uma pedra gigante por 365 dias.
+"""INICIANTE vs DEDICADO vs MONSTRO — barra fixa durante 365 dias (ritmo acelerado).
 
 Uso:
     python3 render.py          # 720x1280 (rápido)
@@ -18,12 +18,10 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 FPS = 30
 DW, DH = 1080, 1920          # espaço de design
 SS = 2                       # supersampling dos desenhos
-WORDS = ["SONHADOR", "ESFORÇADO", "IMPLACÁVEL"]
+WORDS = ["INICIANTE", "DEDICADO", "MONSTRO"]
 RED = (255, 46, 46)
 WHITE = (245, 245, 245)
-BACK = (165, 165, 165)
 
-# linha do tempo (segundos)
 SEGMENTS = [
     ("scene", 1, 0.0, 12.0),
     ("card", "30", 12.0, 13.5),
@@ -34,26 +32,30 @@ SEGMENTS = [
     ("scene", 365, 32.5, 43.0),
 ]
 DUR = SEGMENTS[-1][3]
-Q_START = DUR - 3.0          # pergunta final nos últimos 3 s
+Q_START = DUR - 3.0
 
-LANE_TOPS = [430, 925, 1420]
-R_BOULDER = 85
-LIMB = dict(thigh=58, shin=58, uarm=46, farm=44, torso=74, neck=14, head=28)
-LINE_W = 14
+BAR_Y = 900
+FLOOR_Y = 1700
+COLS = [190, 540, 890]
+GRIP = 78
+L = dict(uarm=64, farm=62, torso=104, neck=16, head=34, thigh=80, shin=78)
+LINE_W = 15
+HANG = 98                    # ombro abaixo da barra (braços esticados)
+TOP = 6                      # ombro abaixo da barra no topo da barra fixa
 
-# movimento por cena: (x0, x1, t_parada ou None, M0, M1, inclinação)
-MOTION = {
-    0: {1: (40, 200, 4.0, 0, 37, 44)},
-    1: {1: (40, 380, None, 0, 180, 41), 30: (100, 380, None, 2140, 2280, 45),
-        100: (150, 380, None, 5380, 5500, 47), 365: (200, 400, None, 12950, 13050, 48)},
-    2: {1: (40, 500, None, 0, 250, 39), 30: (120, 600, None, 3600, 3850, 39),
-        100: (200, 680, None, 12100, 12350, 38), 365: (300, 790, 6.0, 43800, 44100, 37)},
-}
-THOUGHTS = {  # dia: (personagem, texto, t_in, t_out, lado, cor)
-    1: (0, "“Nunca vou conseguir.”", 4.8, 9.5, "right", (215, 215, 215)),
-    30: (1, "“Tá pesado demais...”", 1.8, 6.4, "right", (215, 215, 215)),
-    100: (2, "“Só mais um passo.”", 1.8, 6.4, "left", (215, 215, 215)),
-    365: (2, "NUNCA DESISTIU.", 6.2, 7.4, "left", RED),
+# ritmo: período de cada repetição (s) e contador inicial por dia
+PERIOD = {1: {1: 0.95, 30: 1.25, 100: 1.55, 365: 1.85},
+          2: {1: 0.70, 30: 0.62, 100: 0.56, 365: 0.50}}
+BASE = {1: {1: 0, 30: 1480, 100: 4150, 365: 11900},
+        2: {1: 0, 30: 9150, 100: 31400, 365: 117800}}
+INI_FAIL, INI_RELEASE = 2.85, 4.0
+INI_REPS = 3
+MU_START, MU_DUR = 5.0, 0.7  # muscle-up final do MONSTRO no dia 365
+THOUGHTS = {  # dia: (coluna, texto, t_in, t_out, alinhamento, cor)
+    1: (0, "“Nunca vou conseguir.”", 4.8, 9.6, "left", (215, 215, 215)),
+    30: (1, "“Meus braços tão queimando...”", 1.5, 6.2, "center", (215, 215, 215)),
+    100: (2, "“Só mais uma.”", 1.5, 6.2, "right", (215, 215, 215)),
+    365: (2, "NUNCA DESISTIU.", 5.6, 7.35, "right", RED),
 }
 
 
@@ -81,7 +83,7 @@ def lerp2(p, q, t):
 
 
 def fmt(n):
-    return f"{int(n):,}".replace(",", ".") + " m"
+    return f"{int(n):,}".replace(",", ".")
 
 
 def find_font(names):
@@ -109,80 +111,7 @@ def font(size, italic=False):
     return _fc[key]
 
 
-# ------------------------------------------------------------------ terreno
-_xs = np.arange(-300.0, 1400.0, 0.5)
-_g = np.clip((_xs + 40) / 920.0, 0, 1)
-_y = 450 - 240 * _g
-_k = np.exp(-0.5 * (np.arange(-210, 211) * 0.5 / 35.0) ** 2)
-_k /= _k.sum()
-_y = np.convolve(np.pad(_y, 210, mode="edge"), _k, mode="valid")
-_dy = np.gradient(_y, _xs)
-_s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(_xs), np.diff(_y)))])
-
-
-def ground_y(x):
-    return float(np.interp(x, _xs, _y))
-
-
-def s_of_x(x):
-    return float(np.interp(x, _xs, _s))
-
-
-def G(s):
-    x = float(np.interp(s, _s, _xs))
-    return (x, ground_y(x))
-
-
-def normal(s):
-    x = float(np.interp(s, _s, _xs))
-    d = float(np.interp(x, _xs, _dy))
-    n = math.hypot(d, 1)
-    return (d / n, -1 / n)
-
-
-def boulder_center(sb):
-    p, n = G(sb), normal(sb)
-    return (p[0] + n[0] * R_BOULDER, p[1] + n[1] * R_BOULDER)
-
-
-# ------------------------------------------------------------------ trilhas de movimento
-class Track:
-    def __init__(self, x0, x1, tstop, T, ramp_in, phase):
-        self.s0, self.s1 = s_of_x(x0), s_of_x(x1)
-        self.tstop = tstop
-        tend = tstop if tstop is not None else T
-        self.dt = 1 / 240.0
-        ts = np.arange(0, T + 0.5, self.dt)
-        v = 1 + 0.3 * np.cos(2 * np.pi * ts / 0.9 + phase)
-        if ramp_in:
-            v *= np.clip(ts / 0.4, 0, 1) ** 2 * (3 - 2 * np.clip(ts / 0.4, 0, 1))
-        if tstop is not None:
-            r = np.clip((tstop - ts) / 0.6, 0, 1)
-            v *= r * r * (3 - 2 * r)
-        cum = np.concatenate([[0], np.cumsum(v[:-1]) * self.dt])
-        scale = (self.s1 - self.s0) / np.interp(tend, ts, cum)
-        self.ts, self.cum, self.v = ts, cum * scale + self.s0, v * scale
-        self.vmean = (self.s1 - self.s0) / tend
-        self.L = clamp(self.vmean * 0.75, 16, 50)
-
-    def s(self, t):
-        return float(np.interp(t, self.ts, self.cum))
-
-    def walk(self, t):
-        return clamp(float(np.interp(t, self.ts, self.v)) / (0.45 * self.vmean))
-
-
-TRACKS = {}
-for ci in range(3):
-    for day in (1, 30, 100, 365):
-        seg = [g for g in SEGMENTS if g[0] == "scene" and g[1] == day][0]
-        spec = MOTION[ci].get(day)
-        if spec:
-            TRACKS[(ci, day)] = Track(spec[0], spec[1], spec[2], seg[3] - seg[2], day == 1, ci * 1.9)
-C1_STOP_S = TRACKS[(0, 1)].s1
-
-
-# ------------------------------------------------------------------ esqueleto
+# ------------------------------------------------------------------ cinemática
 def ik(a, c, l1, l2, prefer):
     dx, dy = c[0] - a[0], c[1] - a[1]
     d0 = math.hypot(dx, dy) or 1e-6
@@ -197,86 +126,66 @@ def ik(a, c, l1, l2, prefer):
     return (px + nx * h, py + ny * h), (a[0] + ux * d, a[1] + uy * d)
 
 
-def feet_cycle(s, L, w, d0):
+def rep_height(p):
+    """Altura (0 = pendurado, 1 = queixo acima da barra) dentro de uma repetição."""
+    p = p % 1.0
+    if p < 0.38:
+        return ease_io(p / 0.38)
+    if p < 0.48:
+        return 1.0
+    if p < 0.9:
+        return 1 - ease_io((p - 0.48) / 0.42)
+    return 0.0
+
+
+def legs_front(hip, a, b, spread=1.0):
+    """Pernas vistas de frente: a = elevação da coxa, b = dobra do joelho (rad)."""
     out = []
-    lift_h = min(20.0, L * 0.5)
-    for off in (0.0, 0.5):
-        cc = s / L + off
-        n = math.floor(cc)
-        f = cc - n
-        P = (n - off + 0.3) * L + d0
-        if f < 0.6:
-            fs, lift = P, 0.0
-        else:
-            q = (f - 0.6) / 0.4
-            fs, lift = P + L * ease_io(q), math.sin(math.pi * q) * lift_h
-        p = G(fs)
-        out.append((p[0], p[1] - lift * w))
+    for sgn in (-1, 1):
+        k = (hip[0] + sgn * 17 * spread, hip[1] + L["thigh"] * math.cos(a))
+        f = (k[0] - sgn * 3, k[1] + L["shin"] * math.cos(a - b))
+        out.append((k, f))
     return out
 
 
-def pose_push(s, t, L, w, lean):
-    c = s / L
-    bob = 4 * math.cos(4 * math.pi * c) * w
-    breath = 1.6 * math.sin(2 * math.pi * t / 3.1)
-    g = G(s)
-    hip = (g[0], g[1] - 95 + bob + breath * (1 - w))
-    ang = math.radians(lean + 3.5 * math.sin(2 * math.pi * c) * w + 1.2 * math.sin(2 * math.pi * t / 3.1))
-    sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
-    sb = boulder_s(s, lean)
-    C = boulder_center(sb)
-    vx, vy = sh[0] - C[0], sh[1] - C[1]
-    base = math.atan2(vy, vx)
-    hands = [(C[0] + math.cos(base + da) * (R_BOULDER + 2), C[1] + math.sin(base + da) * (R_BOULDER + 2))
-             for da in (-0.2, 0.08)]
-    ft = feet_cycle(s, L, w, -34)
-    return dict(hip=hip, ang=ang, head=0.0, feet=ft, hands=hands, kp=(1, -0.25), ep=[(0, 1), (0, 1)])
+def pose_hang(cx, h, t, sway):
+    S = (cx + sway, BAR_Y + HANG - h * (HANG - TOP))
+    hip = (cx + sway * 1.8, S[1] + L["torso"])
+    a = 0.12 + 0.6 * h + 0.05 * math.sin(t * 2.1)
+    b = 0.45 + 0.75 * h
+    lg = legs_front(hip, a, b)
+    head = (S[0], S[1] - L["neck"] - L["head"] - 2 * h)
+    return dict(S=S, hip=hip, head=head, hands=[(cx - GRIP, BAR_Y), (cx + GRIP, BAR_Y)],
+                knees=[lg[0][0], lg[1][0]], feet=[lg[0][1], lg[1][1]])
 
 
-_bcache = {}
+def pose_sit(cx, t, droop):
+    """Sentado de pernas cruzadas no chão, cabeça baixa."""
+    br = math.sin(2 * math.pi * t / 3.4)
+    hip = (cx, FLOOR_Y - 34)
+    S = (cx, hip[1] - 92 + 1.5 * br)
+    head = (cx, S[1] - L["neck"] - L["head"] + 10 + droop * 10)
+    knees = [(cx - 74, FLOOR_Y - 26), (cx + 74, FLOOR_Y - 26)]
+    feet = [(cx + 20, FLOOR_Y - 12), (cx - 20, FLOOR_Y - 12)]
+    hands = [(cx - 64, FLOOR_Y - 40 + br), (cx + 64, FLOOR_Y - 40 + br)]
+    return dict(S=S, hip=hip, head=head, hands=hands, knees=knees, feet=feet)
 
 
-def boulder_s(s, lean):
-    key = (round(s, 2), lean)
-    if key in _bcache:
-        return _bcache[key]
-    g = G(s)
-    a = math.radians(lean)
-    sh = (g[0] + math.sin(a) * LIMB["torso"], g[1] - 95 - math.cos(a) * LIMB["torso"])
-    lo, hi = s, s + 500
-    for _ in range(30):
-        mid = (lo + hi) / 2
-        C = boulder_center(mid)
-        if math.hypot(C[0] - sh[0], C[1] - sh[1]) < R_BOULDER + 70:
-            lo = mid
-        else:
-            hi = mid
-    _bcache[key] = lo
-    return lo
+def pose_support(cx, t):
+    """Topo do muscle-up: corpo acima da barra, braços esticados."""
+    bob = 2 * math.sin(t * 5.0)
+    S = (cx, BAR_Y - 96 + bob)
+    hip = (cx, S[1] + L["torso"])
+    lg = legs_front(hip, 0.05, 0.2, 0.8)
+    head = (cx, S[1] - L["neck"] - L["head"] - 4)
+    return dict(S=S, hip=hip, head=head, hands=[(cx - GRIP, BAR_Y), (cx + GRIP, BAR_Y)],
+                knees=[lg[0][0], lg[1][0]], feet=[lg[0][1], lg[1][1]])
 
 
-def pose_sit(s, t, droop):
-    breath = math.sin(2 * math.pi * t / 3.6)
-    g = G(s - 75)
-    hip = (g[0], g[1] - 20 - breath * 1.2)
-    ang = math.radians(24 + droop * 10 + breath * 1.5)
-    f1, f2 = G(s - 5), G(s + 17)
-    sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
-    hands = [(hip[0] + 62, hip[1] - 44 + breath), (hip[0] + 70, hip[1] - 38 + breath)]
-    return dict(hip=hip, ang=ang, head=math.radians(28 + droop * 14), feet=[f1, f2], hands=hands,
-                kp=(0.3, -1), ep=[(0.2, 1), (0.2, 1)])
-
-
-def pose_victory(s, t):
-    g = G(s)
-    bounce = 3 * math.sin(2 * math.pi * t / 0.8)
-    hip = (g[0] + 6, ground_y(g[0] + 6) - 108 + bounce)
-    ang = math.radians(-4)
-    sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
-    hands = [(sh[0] - 52, sh[1] - 72 + bounce), (sh[0] + 52, sh[1] - 72 - bounce)]
-    f1, f2 = G(s - 20), G(s + 26)
-    return dict(hip=hip, ang=ang, head=math.radians(-12), feet=[f1, f2], hands=hands,
-                kp=(1, -0.3), ep=[(-1, 0.2), (1, 0.2)])
+def offset(p, dy):
+    sh = lambda q: (q[0], q[1] + dy)
+    return dict(S=sh(p["S"]), hip=sh(p["hip"]), head=sh(p["head"]), hands=[sh(q) for q in p["hands"]],
+                knees=[sh(q) for q in p["knees"]], feet=[sh(q) for q in p["feet"]])
 
 
 def blend(a, b, t):
@@ -284,49 +193,76 @@ def blend(a, b, t):
         return a
     if t >= 1:
         return b
-    return dict(hip=lerp2(a["hip"], b["hip"], t), ang=lerp(a["ang"], b["ang"], t), head=lerp(a["head"], b["head"], t),
-                feet=[lerp2(p, q, t) for p, q in zip(a["feet"], b["feet"])],
-                hands=[lerp2(p, q, t) for p, q in zip(a["hands"], b["hands"])],
-                kp=lerp2(a["kp"], b["kp"], t), ep=[lerp2(p, q, t) for p, q in zip(a["ep"], b["ep"])])
+    return {k: ([lerp2(p, q, t) for p, q in zip(a[k], b[k])] if isinstance(a[k], list) else lerp2(a[k], b[k], t))
+            for k in a}
 
 
 def skeleton(p):
-    hip, ang = p["hip"], p["ang"]
-    sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
-    ha = ang + p["head"]
-    hd = LIMB["neck"] + LIMB["head"]
-    head = (sh[0] + math.sin(ha) * hd, sh[1] - math.cos(ha) * hd)
-    legs, arms = [], []
-    for f in p["feet"]:
-        k, e = ik(hip, f, LIMB["thigh"], LIMB["shin"], p["kp"])
-        legs.append((hip, k, e))
-    for h, ep in zip(p["hands"], p["ep"]):
-        el, e = ik(sh, h, LIMB["uarm"], LIMB["farm"], ep)
-        arms.append((sh, el, e))
-    neck = (sh[0] + math.sin(ha) * LIMB["neck"] * 0.6, sh[1] - math.cos(ha) * LIMB["neck"] * 0.6)
-    return dict(hip=hip, sh=sh, head=head, neck=neck, legs=legs, arms=arms)
+    arms = []
+    for sgn, hnd in zip((-1, 1), p["hands"]):
+        el, e = ik(p["S"], hnd, L["uarm"], L["farm"], (sgn, 0.15))
+        arms.append((p["S"], el, e))
+    legs = [(p["hip"], k, f) for k, f in zip(p["knees"], p["feet"])]
+    return dict(S=p["S"], hip=p["hip"], head=p["head"], arms=arms, legs=legs)
 
 
 # ------------------------------------------------------------------ estado por frame
+def state_iniciante(day, t):
+    cx = COLS[0]
+    if day != 1:
+        return pose_sit(cx, t, 1.0 if day >= 100 else 0.5), INI_REPS
+    if t < INI_FAIL:
+        ph = t / 0.95
+        h = rep_height(ph)
+        reps = min(INI_REPS, int(math.floor(ph + 0.57)))
+        return pose_hang(cx, h, t, 3 * math.sin(2 * math.pi * ph)), reps
+    if t < INI_RELEASE:   # tenta mais uma, não consegue
+        u = (t - INI_FAIL) / (INI_RELEASE - INI_FAIL)
+        h = 0.32 * math.sin(math.pi * u)
+        return pose_hang(cx, h, t, 2 * math.sin(t * 3)), INI_REPS
+    # solta a barra e cai
+    hang = pose_hang(cx, 0, INI_RELEASE, 0)
+    fall_max = FLOOR_Y - hang["feet"][0][1] - 4
+    tf = t - INI_RELEASE
+    g = 4400.0
+    dy = min(fall_max, 0.5 * g * tf * tf)
+    p = offset(hang, dy)
+    arms_up = smooth(tf / 0.15)
+    p["hands"] = [lerp2(hh, (p["S"][0] + sg * 62, p["S"][1] - 104), arms_up) for hh, sg in zip(p["hands"], (-1, 1))]
+    t_land = math.sqrt(2 * fall_max / g)
+    if tf > t_land:
+        p = blend(p, pose_sit(cx, t, 0.0), ease_io((tf - t_land) / 0.75))
+    return p, INI_REPS
+
+
+def state_rep(ci, day, t):
+    cx = COLS[ci]
+    per = PERIOD[ci][day]
+    ph0 = 0.0 if day == 1 else (0.25 if ci == 1 else 0.7)
+    ph = ph0 + t / per
+    base = BASE[ci][day]
+    cnt = lambda q: math.floor(q + 0.57)
+    if ci == 2 and day == 365 and t >= MU_START:
+        ph_s = ph0 + MU_START / per
+        p0 = pose_hang(cx, rep_height(ph_s), MU_START, 0)
+        u = (t - MU_START) / MU_DUR
+        mid = pose_hang(cx, 1.0, t, 0)
+        if u < 0.45:
+            p = blend(p0, mid, ease_io(u / 0.45))
+        else:
+            p = blend(mid, pose_support(cx, t), ease_io((u - 0.45) / 0.55))
+        reps = base + cnt(ph_s) - cnt(ph0) + (1 if u > 0.8 else 0)
+        return p, reps
+    sway = (3 if ci == 2 else 4) * math.sin(2 * math.pi * ph)
+    return pose_hang(cx, rep_height(ph), t, sway), base + cnt(ph) - cnt(ph0)
+
+
 def char_state(ci, day, t):
-    """Retorna (pose, boulder (sb, ângulo), metros)."""
-    lean = MOTION[ci].get(day, MOTION[ci][1])[5]
-    if ci == 0 and day != 1:
-        s = C1_STOP_S
-        pose = pose_sit(s, t, 1.0 if day >= 100 else 0.5)
-        return pose, boulder_s(s, MOTION[0][1][5]), MOTION[0][1][4]
-    tr = TRACKS[(ci, day)]
-    spec = MOTION[ci][day]
-    s = tr.s(t)
-    w = tr.walk(t)
-    pose = pose_push(s, t, tr.L, w, lean)
-    sb = boulder_s(s, lean)
     if ci == 0:
-        pose = blend(pose, pose_sit(s, t, 0.0), ease_io((t - 4.3) / 0.7))
-    if ci == 2 and day == 365:
-        pose = blend(pose, pose_victory(s, t), ease_io((t - 6.0) / 0.5))
-    m = spec[3] + (spec[4] - spec[3]) * (s - tr.s0) / (tr.s1 - tr.s0)
-    return pose, sb, m
+        p, r = state_iniciante(day, t)
+    else:
+        p, r = state_rep(ci, day, t)
+    return skeleton(p), r
 
 
 # ------------------------------------------------------------------ fundo estático
@@ -336,70 +272,47 @@ def build_background(W, H):
     dx, dy = xx / k, yy / k
     img = np.zeros((H, W, 3), np.float32)
     img[:] = (9, 8, 10)
-    # chão das três pistas (gradiente que some para baixo)
     light = np.zeros((H, W), np.float32)
-    for lx, tilt in ((170, 0.16), (540, 0.0), (910, -0.16)):
-        ox, oy = lx, DH + 80
-        vx, vy = dx - ox, dy - oy
+    for lx, tilt in ((190, 0.12), (540, 0.0), (890, -0.12)):
+        vx, vy = dx - lx, dy - (DH + 60)
         dist = np.hypot(vx, vy) + 1
         ang = np.arctan2(vx, -vy) - tilt
-        cone = np.exp(-(ang / 0.2) ** 2) * np.exp(-dist / 1100.0)
-        light += cone
-    occl = np.zeros((H, W), np.float32)
-    for top in LANE_TOPS:
-        cy = np.interp(dx[0], _xs, _y) + top
-        d = dy - cy[None, :]
-        a = np.clip(d / 6.0, 0, 1) * np.clip((top + 470 - dy) / 70.0, 0, 1)
-        occl = np.maximum(occl, a)
-        img += (a * np.exp(-np.clip(d, 0, None) / 160.0))[..., None] * np.array([12, 9, 8], np.float32)
-    img += (light * (1 - 0.8 * occl))[..., None] * np.array([255, 135, 55], np.float32) * 0.42
-    # vinheta
+        light += np.exp(-(ang / 0.21) ** 2) * np.exp(-dist / 1250.0)
+    floor = np.clip((dy - FLOOR_Y) / 5.0, 0, 1)
+    img += (light * (1 - 0.75 * floor))[..., None] * np.array([255, 135, 55], np.float32) * 0.46
+    img += (floor * np.exp(-np.clip(dy - FLOOR_Y, 0, None) / 120.0))[..., None] * np.array([14, 10, 8], np.float32)
     r = np.sqrt(((dx - DW / 2) / (DW * 0.62)) ** 2 + ((dy - DH / 2) / (DH * 0.6)) ** 2)
     img *= np.clip(1 - 0.6 * r ** 2.2, 0.15, 1)[..., None]
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
     dr = ImageDraw.Draw(im)
-    xs = np.arange(-60, DW + 60, 6)
-    for top in LANE_TOPS:
-        pts = [(x * k, (ground_y(x) + top) * k) for x in xs]
-        dr.line(pts, fill=(112, 76, 50), width=max(1, int(5 * k)), joint="curve")
+    w = lambda v: max(1, int(v * k))
+    dr.line([(0, FLOOR_Y * k), (W, FLOOR_Y * k)], fill=(112, 76, 50), width=w(5))
+    for px in (40, 1040):    # postes
+        dr.line([(px * k, (BAR_Y - 6) * k), (px * k, FLOOR_Y * k)], fill=(70, 60, 54), width=w(14))
+        dr.line([((px + 5) * k, (BAR_Y + 10) * k), ((px + 5) * k, FLOOR_Y * k)], fill=(120, 82, 54), width=w(3))
+    dr.line([(28 * k, BAR_Y * k), (1052 * k, BAR_Y * k)], fill=(120, 108, 98), width=w(13))
+    dr.line([(28 * k, (BAR_Y + 5) * k), (1052 * k, (BAR_Y + 5) * k)], fill=(205, 140, 85), width=w(3))
     return im
 
 
 # ------------------------------------------------------------------ desenho
-def draw_seg(dr, a, b, col, w, k, ox, oy):
-    A = ((a[0] + ox) * k, (a[1] + oy) * k)
-    B = ((b[0] + ox) * k, (b[1] + oy) * k)
+def draw_seg(dr, a, b, col, w, k):
+    A, B = (a[0] * k, a[1] * k), (b[0] * k, b[1] * k)
     dr.line([A, B], fill=col, width=int(w * k))
     r = w * k / 2
     for P in (A, B):
         dr.ellipse([P[0] - r, P[1] - r, P[0] + r, P[1] + r], fill=col)
 
 
-def draw_stick(dr, sk, k, oy, w=LINE_W, col=WHITE, back=BACK, head_extra=0):
-    for chain, c in ((sk["legs"][0], back), (sk["arms"][0], back)):
-        draw_seg(dr, chain[0], chain[1], c, w, k, 0, oy)
-        draw_seg(dr, chain[1], chain[2], c, w, k, 0, oy)
-    draw_seg(dr, sk["hip"], sk["sh"], col, w, k, 0, oy)
-    draw_seg(dr, sk["sh"], sk["neck"], col, w, k, 0, oy)
-    for chain in (sk["legs"][1], sk["arms"][1]):
-        draw_seg(dr, chain[0], chain[1], col, w, k, 0, oy)
-        draw_seg(dr, chain[1], chain[2], col, w, k, 0, oy)
+def draw_stick(dr, sk, k, w=LINE_W, col=WHITE, head_extra=0):
+    for ch in sk["legs"] + sk["arms"]:
+        draw_seg(dr, ch[0], ch[1], col, w, k)
+        draw_seg(dr, ch[1], ch[2], col, w, k)
+    draw_seg(dr, sk["hip"], sk["S"], col, w, k)
     hx, hy = sk["head"]
-    r = (LIMB["head"] + head_extra) * k
-    dr.ellipse([hx * k - r, (hy + oy) * k - r, hx * k + r, (hy + oy) * k + r], fill=col)
-
-
-def draw_boulder(dr, sb, k, oy):
-    cx, cy = boulder_center(sb)
-    cx, cy = cx * k, (cy + oy) * k
-    R = R_BOULDER * k
-    dr.ellipse([cx - R, cy - R, cx + R, cy + R], fill=(50, 43, 40))
-    rot = sb / R_BOULDER
-    for a0, rr, sz in ((0.0, 0.52, 0.17), (2.2, 0.45, 0.12), (4.1, 0.6, 0.14), (1.1, 0.15, 0.09)):
-        px, py = cx + math.cos(rot + a0) * rr * R, cy + math.sin(rot + a0) * rr * R
-        dr.ellipse([px - sz * R, py - sz * R, px + sz * R, py + sz * R], fill=(36, 31, 29))
-    dr.arc([cx - R, cy - R, cx + R, cy + R], 15, 165, fill=(150, 100, 62), width=max(1, int(6 * k)))
-    dr.arc([cx - R, cy - R, cx + R, cy + R], 190, 350, fill=(72, 62, 57), width=max(1, int(3 * k)))
+    draw_seg(dr, sk["S"], (hx, hy + L["head"] * 0.5), col, w, k)
+    r = (L["head"] + head_extra) * k
+    dr.ellipse([hx * k - r, hy * k - r, hx * k + r, hy * k + r], fill=col)
 
 
 class Dust:
@@ -413,8 +326,8 @@ class Dust:
             x = (x0 + vx * t + 10 * math.sin(t * 0.4 + ph)) % DW
             y = (y0 + vy * t) % DH
             bb = b * (0.6 + 0.4 * math.sin(t * 0.9 + ph))
-            c = (int(bb), int(bb * 0.85), int(bb * 0.7))
-            dr.ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=c)
+            dr.ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k],
+                       fill=(int(bb), int(bb * 0.85), int(bb * 0.7)))
 
 
 def text_center(dr, txt, cx, cy, size, fill, ko, italic=False):
@@ -423,8 +336,7 @@ def text_center(dr, txt, cx, cy, size, fill, ko, italic=False):
 
 def text_parts(dr, parts, cx, cy, size, ko):
     f = font(size * ko)
-    total = sum(f.getlength(p) for p, _ in parts)
-    x = cx * ko - total / 2
+    x = cx * ko - sum(f.getlength(p) for p, _ in parts) / 2
     for p, col in parts:
         dr.text((x, cy * ko), p, font=f, fill=col, anchor="lm")
         x += f.getlength(p)
@@ -437,51 +349,38 @@ def render_scene(day, t, tg, W, H, bg, dust):
     canvas = bg.copy()
     dr = ImageDraw.Draw(canvas)
     dust.draw(dr, tg, k)
-    states = []
-    for ci in range(3):
-        pose, sb, m = char_state(ci, day, t)
-        sk = skeleton(pose)
-        states.append((sk, m))
-        oy = LANE_TOPS[ci]
-        draw_boulder(dr, sb, k, oy)
-        draw_stick(dr, sk, k, oy)
+    states = [char_state(ci, day, t) for ci in range(3)]
+    for sk, _ in states:
+        draw_stick(dr, sk, k)
     img = canvas.reduce(SS)
 
-    # brilho vermelho do 3º personagem (cópia desfocada atrás das linhas brancas)
+    # brilho vermelho do MONSTRO (cópia desfocada atrás das linhas brancas)
     sk = states[2][0]
-    oy = LANE_TOPS[2]
-    pts = [sk["head"], sk["hip"], sk["sh"]] + [p for c in sk["legs"] + sk["arms"] for p in c]
-    x0 = int((min(p[0] for p in pts) - 90) * ko); x1 = int((max(p[0] for p in pts) + 90) * ko)
-    y0 = int((min(p[1] for p in pts) + oy - 90) * ko); y1 = int((max(p[1] for p in pts) + oy + 90) * ko)
-    x0, y0 = max(0, x0), max(0, y0)
-    x1, y1 = min(W, x1), min(H, y1)
+    pts = [sk["head"], sk["hip"], sk["S"]] + [p for c in sk["legs"] + sk["arms"] for p in c]
+    x0 = max(0, int((min(p[0] for p in pts) - 90) * ko)); x1 = min(W, int((max(p[0] for p in pts) + 90) * ko))
+    y0 = max(0, int((min(p[1] for p in pts) - 90) * ko)); y1 = min(H, int((max(p[1] for p in pts) + 90) * ko))
     mask = Image.new("L", (W, H), 0)
-    md = ImageDraw.Draw(mask)
-    draw_stick(md, sk, ko, oy, w=LINE_W + 12, col=255, back=255, head_extra=8)
+    draw_stick(ImageDraw.Draw(mask), sk, ko, w=LINE_W + 12, col=255, head_extra=8)
     mask = mask.crop((x0, y0, x1, y1)).filter(ImageFilter.GaussianBlur(20 * ko))
     inten = (0.35 + 0.95 * (tg / DUR) ** 1.3) * (1 + 0.08 * math.sin(tg * 3.0))
     arr = np.asarray(img).astype(np.float32)
-    mk = np.asarray(mask).astype(np.float32)[..., None] / 255.0
-    arr[y0:y1, x0:x1] += mk * np.array(RED, np.float32) * inten * 1.5
-
+    arr[y0:y1, x0:x1] += np.asarray(mask).astype(np.float32)[..., None] / 255.0 * np.array(RED, np.float32) * inten * 1.5
     img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
     dr = ImageDraw.Draw(img)
-    # HUD
     text_center(dr, f"DIA {day}", DW / 2, 128, 132, WHITE, ko)
     for i, cx in enumerate((185, 540, 895)):
         text_center(dr, WORDS[i], cx, 268, 46, RED if i == 2 else (200, 200, 200), ko)
         text_center(dr, fmt(states[i][1]), cx, 336, 66, WHITE, ko)
-    # pensamento
     th = THOUGHTS.get(day)
     if th:
-        ci, txt, a, b, side, col = th
-        al = smooth((t - a) / 0.35) * smooth((b - t) / 0.35)
+        ci, txt, a, b, align, col = th
+        al = smooth((t - a) / 0.25) * smooth((b - t) / 0.25)
         if al > 0:
             f = font(52 * ko, italic=txt.startswith("“"))
-            ty = (LANE_TOPS[ci] + 58) * ko
-            tx = 60 * ko if side == "left" else W - 60 * ko - f.getlength(txt)
-            c = tuple(int(v * al) for v in col)
-            dr.text((tx, ty), txt, font=f, fill=c, anchor="lm")
+            tw = f.getlength(txt)
+            tx = {"left": 50 * ko, "right": W - 50 * ko - tw, "center": (W - tw) / 2}[align]
+            dr.text((tx, 600 * ko), txt, font=f, fill=tuple(int(v * al) for v in col), anchor="lm")
     return img
 
 
@@ -494,32 +393,27 @@ def render_frame(tg, W, H, bg, dust):
     if kind == "card":
         img = Image.new("RGB", (W, H), (0, 0, 0))
         dr = ImageDraw.Draw(img)
-        al = smooth(t / 0.3) * smooth((b - a - t) / 0.3)
-        c = int(245 * al)
+        c = int(245 * smooth(t / 0.25) * smooth((b - a - t) / 0.25))
         text_center(dr, f"{val} DIAS", DW / 2, DH / 2 - 60, 150, (c, c, c), ko)
         text_center(dr, "DEPOIS", DW / 2, DH / 2 + 80, 96, (c, c, c), ko)
         return img
     img = render_scene(val, t, tg, W, H, bg, dust)
-    fade = smooth(t / 0.35)
-    nxt = [s for s in SEGMENTS if s[2] == b]
-    if nxt:
-        fade *= smooth((b - tg) / 0.35)
-    dim = 1 - 0.75 * smooth((tg - Q_START) / 0.5)
-    m = fade * dim
-    if tg >= Q_START:
-        yy = np.arange(H, dtype=np.float32) / ko
-        band = 1 - 0.75 * smooth((tg - Q_START) / 0.5) * np.exp(-((yy - 1155) / 190.0) ** 2)
-        img = Image.fromarray((np.asarray(img).astype(np.float32) * (m * band)[:, None, None]).astype(np.uint8))
-    elif m < 0.999:
-        img = Image.fromarray((np.asarray(img).astype(np.float32) * m).astype(np.uint8))
+    m = smooth(t / 0.3)
+    if b != DUR:
+        m *= smooth((b - tg) / 0.3)
     if tg >= Q_START:
         q = smooth((tg - Q_START) / 0.3)
+        yy = np.arange(H, dtype=np.float32) / ko
+        band = (1 - 0.3 * q) * (1 - 0.6 * q * np.exp(-((yy - 550) / 190.0) ** 2))
+        img = Image.fromarray((np.asarray(img).astype(np.float32) * (m * band)[:, None, None]).astype(np.uint8))
         dr = ImageDraw.Draw(img)
         rise = (1 - q) * 40
         w_ = tuple(int(v * q) for v in WHITE)
         r_ = tuple(int(v * q) for v in RED)
-        text_center(dr, "QUAL DELES", DW / 2, 1080 + rise, 128, w_, ko)
-        text_parts(dr, [("É ", w_), ("VOCÊ", r_), ("?", w_)], DW / 2, 1230 + rise, 128, ko)
+        text_center(dr, "QUAL DELES", DW / 2, 480 + rise, 128, w_, ko)
+        text_parts(dr, [("É ", w_), ("VOCÊ", r_), ("?", w_)], DW / 2, 630 + rise, 128, ko)
+    elif m < 0.999:
+        img = Image.fromarray((np.asarray(img).astype(np.float32) * m).astype(np.uint8))
     return img
 
 
