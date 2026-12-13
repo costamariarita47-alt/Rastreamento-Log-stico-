@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RECLAMÃO vs TRABALHADOR vs CAMPEÃO — pedalando durante 365 dias (ritmo acelerado).
+"""SEDENTÁRIO vs ATLETA vs MÁQUINA — socando um saco de pancada durante 365 dias (ritmo acelerado).
 
 Uso:
     python3 render.py          # 720x1280 (rápido)
@@ -7,6 +7,7 @@ Uso:
 Saída: out/short.mp4 (30 fps, sem áudio) + out/preview.jpg (8 frames)
 """
 import argparse
+import bisect
 import math
 import os
 import subprocess
@@ -18,11 +19,10 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 FPS = 30
 DW, DH = 1080, 1920
 SS = 2
-WORDS = ["RECLAMÃO", "TRABALHADOR", "CAMPEÃO"]
+WORDS = ["SEDENTÁRIO", "ATLETA", "MÁQUINA"]
 RED = (255, 46, 46)
 WHITE = (245, 245, 245)
 BACK = (165, 165, 165)
-BIKE = (128, 118, 108)
 
 SEGMENTS = [
     ("scene", 1, 0.0, 12.0),
@@ -37,28 +37,27 @@ DUR = SEGMENTS[-1][3]
 Q_START = DUR - 3.0
 
 LANE_TOPS = [450, 935, 1420]
-ROAD = 400                   # linha da estrada abaixo do topo da pista
-BIKE_X = 330                 # centro da roda traseira
-WR = 46                      # raio da roda
-LIMB = dict(thigh=60, shin=60, uarm=46, farm=44, torso=76, neck=14, head=28)
+FLOOR = 420                  # chão abaixo do topo da pista
+BX = 430                     # centro do lutador (entre os pés)
+PIVOT = (610, 18)            # ponto de fixação da corrente
+CHAIN = 100
+BAG_LEN = 220
+BAG_R = 50
+LIMB = dict(thigh=60, shin=60, uarm=47, farm=45, torso=76, neck=14, head=28)
 LINE_W = 14
-CRANK = 26
-SCROLL = 300.0               # unidades de estrada por volta do pedal
-DASH = 220.0
 
-# cadência (voltas do pedal por segundo) e km iniciais
-CAD = {1: {1: 1.35, 30: 1.2, 100: 1.05, 365: 0.92},
-       2: {1: 1.7, 30: 2.1, 100: 2.5, 365: 3.0}}
-KM0 = {0: {1: 0.0}, 1: {1: 0.0, 30: 640.0, 100: 2080.0, 365: 7250.0},
-       2: {1: 0.0, 30: 1380.0, 100: 4920.0, 365: 18400.0}}
-KM_PER_REV = 0.4
-REC_STOP0, REC_STOP1 = 2.3, 3.7          # reclamão desacelera e para
-SPRINT0, SPRINT1 = 2.5, 4.6              # arrancada final do campeão
+PERIOD = {1: {1: 0.55, 30: 0.65, 100: 0.75, 365: 0.85},
+          2: {1: 0.40, 30: 0.35, 100: 0.30, 365: 0.30}}
+BASE = {1: {1: 0, 30: 3900, 100: 12600, 365: 41800},
+        2: {1: 0, 30: 15200, 100: 52700, 365: 151300}}
+SED_STOP = 2.9               # sedentário para de socar
+SED_SIT0 = 4.1
+MQ_END = 4.9                 # máquina: última sequência antes de rasgar o saco
 THOUGHTS = {  # dia: (pista, texto, t_in, t_out, cor)
-    1: (0, "“Isso é injusto!”", 4.3, 9.6, (215, 215, 215)),
-    30: (1, "“Minhas pernas não aguentam...”", 1.5, 6.2, (215, 215, 215)),
-    100: (2, "“Mais rápido.”", 1.5, 6.2, (215, 215, 215)),
-    365: (2, "NUNCA DESISTIU.", 5.4, 7.35, RED),
+    1: (0, "“Cansei. Chega.”", 4.6, 9.6, (215, 215, 215)),
+    30: (1, "“Meus braços pesam...”", 1.5, 6.2, (215, 215, 215)),
+    100: (2, "“Mais forte.”", 1.5, 6.2, (215, 215, 215)),
+    365: (2, "NUNCA DESISTIU.", 5.6, 7.35, RED),
 }
 
 
@@ -77,6 +76,11 @@ def ease_io(x):
     return 4 * x ** 3 if x < 0.5 else 1 - (-2 * x + 2) ** 3 / 2
 
 
+def ease_out(x):
+    x = clamp(x)
+    return 1 - (1 - x) ** 3
+
+
 def lerp(a, b, t):
     return a + (b - a) * t
 
@@ -85,9 +89,8 @@ def lerp2(p, q, t):
     return (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
 
 
-def fmt_km(v):
-    s = f"{v:,.1f}"
-    return s.replace(",", "X").replace(".", ",").replace("X", ".") + " km"
+def fmt(n):
+    return f"{int(n):,}".replace(",", ".")
 
 
 def find_font(names):
@@ -115,41 +118,87 @@ def font(size, italic=False):
     return _fc[key]
 
 
-# ------------------------------------------------------------------ cadência integrada
-class Pedal:
+# ------------------------------------------------------------------ socos + física do saco
+class Fight:
+    """Agenda de socos (início, duração) e balanço do saco para um personagem num dia."""
+
     def __init__(self, ci, day, T):
-        self.ts = np.arange(0, T + 0.5, 1 / 240.0)
-        ts = self.ts
-        if ci == 0:
-            c = 1.35 * (1 - np.clip((ts - REC_STOP0) / (REC_STOP1 - REC_STOP0), 0, 1) ** 1) if day == 1 else 0 * ts
-            if day == 1:
-                u = np.clip((ts - REC_STOP0) / (REC_STOP1 - REC_STOP0), 0, 1)
-                c = 1.35 * (1 - u * u * (3 - 2 * u))
+        self.starts, self.periods = [], []
+        t = 0.2 if day == 1 else 0.05 + 0.1 * ci
+        while True:
+            if ci == 0:
+                if day != 1 or t > SED_STOP:
+                    break
+                p = 0.85
+            elif ci == 2 and day == 365:
+                if t > MQ_END:
+                    break
+                p = lerp(0.30, 0.17, smooth((t - 1.0) / 2.2))
+            else:
+                if t > T:
+                    break
+                p = PERIOD[ci][day]
+            self.starts.append(t)
+            self.periods.append(p)
+            t += p
+        self.contacts = [s + 0.35 * p for s, p in zip(self.starts, self.periods)]
+        # pêndulo amortecido com impulsos a cada contato
+        dt = 1 / 240.0
+        self.ts = np.arange(0, T + 0.5, dt)
+        ang = np.zeros_like(self.ts)
+        a, v = 0.0, 0.0
+        power = 1.45 if ci == 2 else 1.0
+        ci_idx = 0
+        for i, tt in enumerate(self.ts):
+            while ci_idx < len(self.contacts) and self.contacts[ci_idx] <= tt:
+                v += (0.32 if ci_idx % 2 == 0 else 0.46) * power
+                ci_idx += 1
+            v += (-46.0 * a - 2.4 * v) * dt
+            a += v * dt
+            ang[i] = a
+        self.ang = ang
+
+    def bag_angle(self, t):
+        return float(np.interp(t, self.ts, self.ang))
+
+    def punch(self, t):
+        """-> (braço 0/1, extensão 0..1) do soco atual."""
+        i = bisect.bisect_right(self.starts, t) - 1
+        if i < 0:
+            return 0, 0.0
+        u = (t - self.starts[i]) / self.periods[i]
+        if u >= 1:
+            return i % 2, 0.0
+        if u < 0.35:
+            e = ease_out(u / 0.35)
+        elif u < 0.45:
+            e = 1.0
+        elif u < 0.9:
+            e = 1 - ease_io((u - 0.45) / 0.45)
         else:
-            c = np.full_like(ts, CAD[ci][day])
-            if ci == 2 and day == 365:
-                u = np.clip((ts - SPRINT0) / (SPRINT1 - SPRINT0), 0, 1)
-                c = c + 1.7 * u * u * (3 - 2 * u)
-        if day == 1:
-            u = np.clip(ts / 0.5, 0, 1)
-            c = c * u * u * (3 - 2 * u)
-        self.cad = c
-        self.rev = np.concatenate([[0], np.cumsum(c[:-1]) / 240.0])
-        self.phase = (0.0, 0.33, 0.66)[ci]
+            e = 0.0
+        return i % 2, e
 
-    def revs(self, t):
-        return float(np.interp(t, self.ts, self.rev))
-
-    def cadence(self, t):
-        return float(np.interp(t, self.ts, self.cad))
+    def count(self, t):
+        return bisect.bisect_right(self.contacts, t)
 
 
-PEDALS = {}
+FIGHTS = {}
 for _ci in range(3):
     for _seg in SEGMENTS:
         if _seg[0] == "scene":
-            PEDALS[(_ci, _seg[1])] = Pedal(_ci, _seg[1], _seg[3] - _seg[2])
-REC_KM = KM0[0][1] + PEDALS[(0, 1)].rev[-1] * KM_PER_REV
+            FIGHTS[(_ci, _seg[1])] = Fight(_ci, _seg[1], _seg[3] - _seg[2])
+T_TEAR = FIGHTS[(2, 365)].contacts[-1]
+
+
+def bag_geom(oy, ang, shrink=0.0):
+    px, py = PIVOT[0], PIVOT[1] + oy
+    d = (math.sin(-ang), math.cos(ang))      # ângulo + => fundo vai para a direita
+    d = (-d[0], d[1])
+    top = (px + d[0] * CHAIN, py + d[1] * CHAIN)
+    blen = BAG_LEN * (1 - shrink)
+    bot = (px + d[0] * (CHAIN + blen), py + d[1] * (CHAIN + blen))
+    return (px, py), top, bot, d
 
 
 # ------------------------------------------------------------------ cinemática
@@ -167,80 +216,99 @@ def ik(a, c, l1, l2, prefer):
     return (px + nx * h, py + ny * h), (a[0] + ux * d, a[1] + uy * d)
 
 
-# geometria da bicicleta (relativa ao centro da roda traseira, y para baixo)
-B_FW = (172, 0)
-B_BB = (70, 8)
-B_SEAT = (46, -80)
-B_BAR = (150, -100)
-B_HEAD_TOP = (138, -84)
-B_HEAD_BOT = (146, -52)
-
-
-def bike_points(bx, by, theta):
-    P = lambda q: (bx + q[0], by + q[1])
-    bb = P(B_BB)
-    p1 = (bb[0] + CRANK * math.cos(theta), bb[1] + CRANK * math.sin(theta))
-    p2 = (bb[0] - CRANK * math.cos(theta), bb[1] - CRANK * math.sin(theta))
-    return P, bb, p1, p2
-
-
-def rider_pose(bx, by, theta, t, lean, slump, sprint):
-    P, bb, p_near, p_far = bike_points(bx, by, theta)
-    bob = 1.6 * math.sin(2 * theta) * (1 - slump)
-    breath = 1.5 * math.sin(2 * math.pi * t / 3.2)
-    hip = P((B_SEAT[0], B_SEAT[1] - 8 + bob + breath * slump))
-    ang = math.radians(lerp(lean + 4 * sprint, 72, slump) + 1.0 * math.sin(2 * math.pi * t / 3.2))
+def pose_box(oy, t, arm, ext, bag, bounce_rate, tired=0.0):
+    F = oy + FLOOR
+    bounce = abs(math.sin(math.pi * t * bounce_rate)) * 6 * (1 - tired)
+    breath = 1.5 * math.sin(2 * math.pi * t / 2.6)
+    lunge = ext * (14 if arm == 1 else 8)
+    hip = (BX + lunge * 0.4, F - 108 - bounce + breath * tired + 10 * tired)
+    ang = math.radians(9 + ext * (14 if arm == 1 else 7) + 16 * tired)
     sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
-    head_extra = math.radians(lerp(-18, 30, slump))
-    bar = P(B_BAR)
-    hands = [(bar[0] - 2, bar[1] + 2), (bar[0] + 3, bar[1] - 1)]
-    if slump > 0:
-        rest = [(bar[0] - 30, bar[1] - 6), (bar[0] - 18, bar[1] - 10)]
-        hands = [lerp2(h, r, slump) for h, r in zip(hands, rest)]
-    return dict(hip=hip, sh=sh, ang=ang, head=head_extra, feet=[p_far, p_near], hands=[hands[0], hands[1]])
+    guard = [(sh[0] + 44, sh[1] - 28), (sh[0] + 26, sh[1] - 20)]
+    low = [(sh[0] + 30, sh[1] + 70), (sh[0] + 14, sh[1] + 74)]
+    guard = [lerp2(g, l_, tired) for g, l_ in zip(guard, low)]
+    _, top, bot, d = bag_geom(oy, bag)
+    # ponto do saco na altura do ombro (lado voltado ao lutador)
+    s = clamp((sh[1] - 12 - top[1]) / max(1e-3, bot[1] - top[1]))
+    c = lerp2(top, bot, s)
+    target = (c[0] - BAG_R * d[1], c[1] + BAG_R * d[0] * 0.0)
+    hands = list(guard)
+    hands[arm] = lerp2(guard[arm], target, ext)
+    feet = [(BX - 50, F), (BX + 44, F)]
+    return dict(hip=hip, ang=ang, head=math.radians(-6 + 22 * tired), feet=feet, hands=hands,
+                kp=(1, -0.2), ep=[(0, 1), (0, 1)])
+
+
+def pose_sit(oy, t):
+    F = oy + FLOOR
+    br = math.sin(2 * math.pi * t / 3.4)
+    hip = (BX - 40, F - 20)
+    ang = math.radians(28 + br * 1.5)
+    sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
+    return dict(hip=hip, ang=ang, head=math.radians(40), feet=[(BX + 58, F), (BX + 74, F)],
+                hands=[(BX + 22, F - 78 + br), (BX + 34, F - 74 + br)], kp=(0.4, -1), ep=[(0, 1), (0, 1)])
+
+
+def pose_victory(oy, t):
+    F = oy + FLOOR
+    b = 4 * abs(math.sin(math.pi * t * 1.6))
+    hip = (BX, F - 114 - b)
+    ang = math.radians(-3)
+    sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
+    return dict(hip=hip, ang=ang, head=math.radians(-14), feet=[(BX - 44, F), (BX + 40, F)],
+                hands=[(sh[0] + 62, sh[1] - 72 - b), (sh[0] - 52, sh[1] - 74 + b)],
+                kp=(1, -0.2), ep=[(1, 0.2), (-1, 0.2)])
+
+
+def blend(a, b, t):
+    if t <= 0:
+        return a
+    if t >= 1:
+        return b
+    out = {}
+    for k_ in a:
+        if isinstance(a[k_], list):
+            out[k_] = [lerp2(p, q, t) for p, q in zip(a[k_], b[k_])]
+        elif isinstance(a[k_], tuple):
+            out[k_] = lerp2(a[k_], b[k_], t)
+        else:
+            out[k_] = lerp(a[k_], b[k_], t)
+    return out
 
 
 def skeleton(p):
-    hip, sh, ang = p["hip"], p["sh"], p["ang"]
+    hip, ang = p["hip"], p["ang"]
+    sh = (hip[0] + math.sin(ang) * LIMB["torso"], hip[1] - math.cos(ang) * LIMB["torso"])
     ha = ang + p["head"]
     hd = LIMB["neck"] + LIMB["head"]
     head = (sh[0] + math.sin(ha) * hd, sh[1] - math.cos(ha) * hd)
     neck = (sh[0] + math.sin(ha) * LIMB["neck"] * 0.6, sh[1] - math.cos(ha) * LIMB["neck"] * 0.6)
-    legs = []
-    for f in p["feet"]:
-        k, e = ik(hip, f, LIMB["thigh"], LIMB["shin"], (1, -0.35))
-        legs.append((hip, k, e))
-    arms = []
-    for h in p["hands"]:
-        el, e = ik(sh, h, LIMB["uarm"], LIMB["farm"], (-0.25, 1))
-        arms.append((sh, el, e))
-    return dict(hip=hip, sh=sh, head=head, neck=neck, legs=legs, arms=arms)
+    legs = [(hip,) + ik(hip, f, LIMB["thigh"], LIMB["shin"], p["kp"]) for f in p["feet"]]
+    arms = [(sh,) + ik(sh, h, LIMB["uarm"], LIMB["farm"], ep) for h, ep in zip(p["hands"], p["ep"])]
+    # ordem: [traseiro, dianteiro]
+    return dict(hip=hip, sh=sh, head=head, neck=neck, legs=[legs[0], legs[1]], arms=[arms[1], arms[0]])
 
 
 def char_state(ci, day, t):
-    """-> (esqueleto, bx, ângulo do pedal, ângulo da roda, estrada percorrida, km, sprint)"""
     oy = LANE_TOPS[ci]
-    by = oy + ROAD - WR
-    pd = PEDALS[(ci, day)]
-    rv = pd.revs(t) + pd.phase
-    theta = 2 * math.pi * rv
-    road = rv * SCROLL
-    wheel = road / WR
-    sprint = 0.0
-    bx = BIKE_X
-    slump = 0.0
+    fg = FIGHTS[(ci, day)]
+    bag = fg.bag_angle(t)
+    arm, ext = fg.punch(t)
+    shrink = 0.0
     if ci == 0:
-        slump = 1.0 if day != 1 else ease_io((t - 3.75) / 0.8)
-        km = REC_KM if day != 1 else KM0[0][1] + pd.revs(t) * KM_PER_REV
-        lean = 50
-    else:
-        km = KM0[ci][day] + pd.revs(t) * KM_PER_REV
-        lean = {1: 50, 30: 56, 100: 60, 365: 63}[day] if ci == 1 else 54
-        if ci == 2 and day == 365:
-            sprint = smooth((t - SPRINT0) / (SPRINT1 - SPRINT0))
-            bx = BIKE_X + 210 * ease_io((t - SPRINT0) / 2.6)
-    pose = rider_pose(bx, by, theta, t, lean, slump, sprint)
-    return dict(sk=skeleton(pose), bx=bx, by=by, theta=theta, wheel=wheel, road=road, km=km, sprint=sprint)
+        if day != 1:
+            pose = pose_sit(oy, t)
+        else:
+            tired = smooth((t - SED_STOP - 0.4) / 0.6)
+            pose = pose_box(oy, t, arm, ext, bag, 1.4, tired)
+            pose = blend(pose, pose_sit(oy, t), ease_io((t - SED_SIT0) / 0.8))
+        return skeleton(pose), bag, BASE.get(0, {}).get(day, 0) + FIGHTS[(0, 1)].count(t if day == 1 else 99), 0.0
+    rate = {1: 2.2, 2: 2.8}[ci]
+    pose = pose_box(oy, t, arm, ext, bag, rate)
+    if ci == 2 and day == 365:
+        pose = blend(pose, pose_victory(oy, t), ease_io((t - (T_TEAR + 0.4)) / 0.6))
+        shrink = 0.28 * smooth((t - T_TEAR) / 2.2)
+    return skeleton(pose), bag, BASE[ci][day] + fg.count(t), shrink
 
 
 # ------------------------------------------------------------------ fundo estático
@@ -258,7 +326,7 @@ def build_background(W, H):
         light += np.exp(-(ang / 0.2) ** 2) * np.exp(-dist / 1150.0)
     occl = np.zeros((H, W), np.float32)
     for top in LANE_TOPS:
-        d = dy - (top + ROAD)
+        d = dy - (top + FLOOR)
         a = np.clip(d / 5.0, 0, 1) * np.clip((top + 480 - dy) / 60.0, 0, 1)
         occl = np.maximum(occl, a)
         img += (a * np.exp(-np.clip(d, 0, None) / 120.0))[..., None] * np.array([12, 9, 8], np.float32)
@@ -268,7 +336,9 @@ def build_background(W, H):
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
     dr = ImageDraw.Draw(im)
     for top in LANE_TOPS:
-        dr.line([(0, (top + ROAD) * k), (W, (top + ROAD) * k)], fill=(112, 76, 50), width=max(1, int(5 * k)))
+        dr.line([(0, (top + FLOOR) * k), (W, (top + FLOOR) * k)], fill=(112, 76, 50), width=max(1, int(5 * k)))
+        px, py = PIVOT[0] * k, (PIVOT[1] + top) * k
+        dr.line([(px - 40 * k, py), (px + 40 * k, py)], fill=(90, 78, 70), width=max(1, int(8 * k)))
     return im
 
 
@@ -281,58 +351,78 @@ def draw_seg(dr, a, b, col, w, k):
         dr.ellipse([P[0] - r, P[1] - r, P[0] + r, P[1] + r], fill=col)
 
 
-def draw_stick(dr, sk, k, dx=0, w=LINE_W, col=WHITE, back=BACK, head_extra=0, part="all"):
-    sh = lambda p: (p[0] + dx, p[1])
-    if part in ("all", "back"):
-        for chain in (sk["legs"][0], sk["arms"][0]):
-            draw_seg(dr, sh(chain[0]), sh(chain[1]), back, w, k)
-            draw_seg(dr, sh(chain[1]), sh(chain[2]), back, w, k)
-    if part in ("all", "front"):
-        draw_seg(dr, sh(sk["hip"]), sh(sk["sh"]), col, w, k)
-        draw_seg(dr, sh(sk["sh"]), sh(sk["neck"]), col, w, k)
-        for chain in (sk["legs"][1], sk["arms"][1]):
-            draw_seg(dr, sh(chain[0]), sh(chain[1]), col, w, k)
-            draw_seg(dr, sh(chain[1]), sh(chain[2]), col, w, k)
-        hx, hy = sh(sk["head"])
-        r = (LIMB["head"] + head_extra) * k
-        dr.ellipse([hx * k - r, hy * k - r, hx * k + r, hy * k + r], fill=col)
+def draw_stick(dr, sk, k, w=LINE_W, col=WHITE, back=BACK, head_extra=0, fist=True):
+    for chain, c in ((sk["legs"][0], back), (sk["arms"][0], back)):
+        draw_seg(dr, chain[0], chain[1], c, w, k)
+        draw_seg(dr, chain[1], chain[2], c, w, k)
+        if fist and chain is sk["arms"][0]:
+            r = w * 0.95 * k
+            dr.ellipse([chain[2][0] * k - r, chain[2][1] * k - r, chain[2][0] * k + r, chain[2][1] * k + r], fill=c)
+    draw_seg(dr, sk["hip"], sk["sh"], col, w, k)
+    draw_seg(dr, sk["sh"], sk["neck"], col, w, k)
+    for chain in (sk["legs"][1], sk["arms"][1]):
+        draw_seg(dr, chain[0], chain[1], col, w, k)
+        draw_seg(dr, chain[1], chain[2], col, w, k)
+    f = sk["arms"][1][2]
+    if fist:
+        r = w * 0.95 * k
+        dr.ellipse([f[0] * k - r, f[1] * k - r, f[0] * k + r, f[1] * k + r], fill=col)
+    hx, hy = sk["head"]
+    r = (LIMB["head"] + head_extra) * k
+    dr.ellipse([hx * k - r, hy * k - r, hx * k + r, hy * k + r], fill=col)
 
 
-def draw_wheel(dr, c, ang, k, speed):
-    R = WR * k
-    x, y = c[0] * k, c[1] * k
-    dr.ellipse([x - R, y - R, x + R, y + R], outline=BIKE, width=max(1, int(7 * k)))
-    sp = tuple(int(v * (1 - 0.6 * clamp(speed / 3.5))) for v in BIKE)
-    for i in range(2):
-        a = ang + i * math.pi / 2
-        dr.line([(x - math.cos(a) * R * 0.9, y - math.sin(a) * R * 0.9),
-                 (x + math.cos(a) * R * 0.9, y + math.sin(a) * R * 0.9)], fill=sp, width=max(1, int(3 * k)))
-    r = 5 * k
-    dr.ellipse([x - r, y - r, x + r, y + r], fill=BIKE)
+def draw_bag(dr, oy, ang, k, shrink, torn, t_since):
+    piv, top, bot, d = bag_geom(oy, ang, shrink)
+    dr.line([(piv[0] * k, piv[1] * k), (top[0] * k, top[1] * k)], fill=(110, 100, 92), width=max(1, int(5 * k)))
+    draw_seg(dr, top, bot, (66, 38, 33), BAG_R * 2, k)
+    # faixas e luz quente vinda de baixo
+    for s in (0.12, 0.88):
+        c = lerp2(top, bot, s)
+        n = (d[1], -d[0])
+        draw_seg(dr, (c[0] - n[0] * (BAG_R - 6), c[1] - n[1] * (BAG_R - 6)),
+                 (c[0] + n[0] * (BAG_R - 6), c[1] + n[1] * (BAG_R - 6)), (44, 26, 23), 7, k)
+    R = BAG_R * k
+    dr.arc([bot[0] * k - R, bot[1] * k - R, bot[0] * k + R, bot[1] * k + R], 20, 160,
+           fill=(150, 92, 60), width=max(1, int(5 * k)))
+    if torn:
+        g = min(1.0, t_since / 0.25)
+        c = lerp2(top, bot, 0.93)
+        w = BAG_R * 1.3 * g
+        dr.ellipse([(c[0] - w / 2) * k, (c[1] - 14) * k, (c[0] + w / 2) * k, (c[1] + 14 + 10 * g) * k], fill=(14, 10, 9))
 
 
-def draw_bike(dr, st, k, cad):
-    P, bb, p1, p2 = bike_points(st["bx"], st["by"], st["theta"])
-    w = 7
-    rw, fw = P((0, 0)), P(B_FW)
-    draw_wheel(dr, rw, st["wheel"], k, cad)
-    draw_wheel(dr, fw, st["wheel"] + 0.7, k, cad)
-    seat, bar, ht, hb = P(B_SEAT), P(B_BAR), P(B_HEAD_TOP), P(B_HEAD_BOT)
-    for a, b in ((rw, bb), (rw, seat), (bb, seat), (seat, ht), (bb, hb), (ht, hb), (hb, fw), (ht, bar)):
-        draw_seg(dr, a, b, BIKE, w, k)
-    draw_seg(dr, (seat[0] - 14, seat[1] - 4), (seat[0] + 12, seat[1] - 4), BIKE, 9, k)
-    draw_seg(dr, bb, p1, (150, 140, 130), 6, k)
-    draw_seg(dr, bb, p2, (110, 100, 92), 6, k)
-
-
-def draw_road_marks(dr, top, road, k, speed):
-    y = (top + ROAD + 22) * k
-    off = road % DASH
-    length = 60 + 50 * clamp(speed / 4.0)
-    x = -off
-    while x < DW + DASH:
-        dr.line([(x * k, y), ((x + length) * k, y)], fill=(70, 56, 46), width=max(1, int(4 * k)))
-        x += DASH
+def draw_sand(dr, oy, ang, k, t_since):
+    _, top, bot, d = bag_geom(oy, ang, 0.28 * smooth(t_since / 2.2))
+    F = oy + FLOOR
+    src = (bot[0], bot[1] + BAG_R * 0.6)
+    rng = np.random.default_rng(3)
+    n = 320
+    spawn = rng.uniform(0, 2.6, n)
+    jx = rng.normal(0, 10, n)
+    vx0 = rng.normal(0, 25, n)
+    sz = rng.uniform(3.0, 6.0, n)
+    flow = clamp(1 - (t_since - 2.0) / 1.0)
+    for i in range(n):
+        age = t_since - spawn[i]
+        if age < 0:
+            continue
+        y = src[1] + 0.5 * 2600 * age * age
+        if y > F - 4:
+            continue
+        x = src[0] + jx[i] + vx0[i] * age
+        c = (196, 156, 100)
+        r = sz[i] * k
+        dr.ellipse([x * k - r, y * k - r, x * k + r, y * k + r], fill=c)
+    # monte de areia crescendo no chão
+    h = 46 * smooth((t_since - 0.15) / 2.6)
+    if h > 1:
+        w = 60 + h * 2.6
+        cx = src[0]
+        dr.chord([(cx - w) * k, (F - h) * k, (cx + w) * k, (F + h) * k], 180, 360, fill=(172, 134, 84))
+    if flow > 0 and t_since > 0.05:
+        dr.line([(src[0] * k, src[1] * k), (src[0] * k, (F - h) * k)], fill=(196, 156, 100),
+                width=max(1, int(16 * flow * k)))
 
 
 class Dust:
@@ -371,34 +461,22 @@ def render_scene(day, t, tg, W, H, bg, dust):
     dust.draw(dr, tg, k)
     states = []
     for ci in range(3):
-        st = char_state(ci, day, t)
-        states.append(st)
-        cad = PEDALS[(ci, day)].cadence(t)
-        draw_road_marks(dr, LANE_TOPS[ci], st["road"], k, cad)
-        if st["sprint"] > 0:   # rastros de luz atrás do campeão
-            for yy, ln in ((-150, 260), (-110, 380), (-60, 320), (0, 420), (30, 300)):
-                y = st["by"] + yy
-                x1 = st["bx"] + 20
-                c = tuple(int(v * 0.55 * st["sprint"]) for v in (255, 70, 60))
-                dr.line([((x1 - ln * st["sprint"]) * k, y * k), (x1 * k, y * k)], fill=c, width=max(1, int(4 * k)))
-        draw_stick(dr, st["sk"], k, part="back")
-        draw_bike(dr, st, k, cad)
-        draw_stick(dr, st["sk"], k, part="front")
+        sk, bag, cnt, shrink = char_state(ci, day, t)
+        states.append((sk, cnt))
+        oy = LANE_TOPS[ci]
+        torn = ci == 2 and day == 365 and t >= T_TEAR
+        draw_bag(dr, oy, bag, k, shrink, torn, t - T_TEAR)
+        if torn:
+            draw_sand(dr, oy, bag, k, t - T_TEAR)
+        draw_stick(dr, sk, k)
     img = canvas.reduce(SS)
 
-    # brilho vermelho do CAMPEÃO (cópia desfocada; vira borrão de luz na arrancada final)
-    st = states[2]
-    sk = st["sk"]
-    sp = st["sprint"]
+    sk = states[2][0]
     pts = [sk["head"], sk["hip"], sk["sh"]] + [p for c in sk["legs"] + sk["arms"] for p in c]
-    x0 = max(0, int((min(p[0] for p in pts) - 90 - 160 * sp) * ko)); x1 = min(W, int((max(p[0] for p in pts) + 90) * ko))
+    x0 = max(0, int((min(p[0] for p in pts) - 90) * ko)); x1 = min(W, int((max(p[0] for p in pts) + 90) * ko))
     y0 = max(0, int((min(p[1] for p in pts) - 90) * ko)); y1 = min(H, int((max(p[1] for p in pts) + 90) * ko))
     mask = Image.new("L", (W, H), 0)
-    md = ImageDraw.Draw(mask)
-    if sp > 0:
-        for i, a in ((3, 70), (2, 120), (1, 175)):
-            draw_stick(md, sk, ko, dx=-45 * i * sp, w=LINE_W + 10, col=int(a * sp), back=int(a * sp), head_extra=6)
-    draw_stick(md, sk, ko, w=LINE_W + 12, col=255, back=255, head_extra=8)
+    draw_stick(ImageDraw.Draw(mask), sk, ko, w=LINE_W + 12, col=255, back=255, head_extra=8)
     mask = mask.crop((x0, y0, x1, y1)).filter(ImageFilter.GaussianBlur(20 * ko))
     inten = (0.35 + 0.95 * (tg / DUR) ** 1.3) * (1 + 0.08 * math.sin(tg * 3.0))
     arr = np.asarray(img).astype(np.float32)
@@ -408,15 +486,15 @@ def render_scene(day, t, tg, W, H, bg, dust):
     dr = ImageDraw.Draw(img)
     text_center(dr, f"DIA {day}", DW / 2, 128, 132, WHITE, ko)
     for i, cx in enumerate((185, 540, 895)):
-        text_center(dr, WORDS[i], cx, 268, 42, RED if i == 2 else (200, 200, 200), ko)
-        text_center(dr, fmt_km(states[i]["km"]), cx, 334, 54, WHITE, ko)
+        text_center(dr, WORDS[i], cx, 268, 44, RED if i == 2 else (200, 200, 200), ko)
+        text_center(dr, fmt(states[i][1]), cx, 336, 66, WHITE, ko)
     th = THOUGHTS.get(day)
     if th:
         ci, txt, a, b, col = th
         al = smooth((t - a) / 0.25) * smooth((b - t) / 0.25)
         if al > 0:
             f = font(50 * ko, italic=txt.startswith("“"))
-            dr.text((55 * ko, (LANE_TOPS[ci] + 70) * ko), txt, font=f,
+            dr.text((55 * ko, (LANE_TOPS[ci] + 62) * ko), txt, font=f,
                     fill=tuple(int(v * al) for v in col), anchor="lm")
     return img
 
